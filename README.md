@@ -2,173 +2,304 @@
 
 [![Awesome](https://awesome.re/badge.svg)](https://awesome.re)
 
-> 从 2D 影像、2.5D 高程、3D 点云到 4D 时序的变化检测：论文、数据、工具，以及一套从入门到投稿的研究方法。
->
-> A curated list and a research playbook for change detection across 2D, 2.5D, 3D and 4D, centred on one question: **was it a change, or did we just not see it?**
+Papers, datasets and tools for detecting change between two or more observations of the same place, across images (2D), height maps (2.5D), point clouds and reconstructed scenes (3D), and time series (4D).
 
-已有的清单大多按模态或场景收录论文。这个仓库多做两件事：把不同维度放在同一个问题下比较，并且给出一条从入门到投稿的研究路线。
+The inputs differ, but the difficulty is shared: **two observations of an unchanged place are never identical.** This list is organised around that difficulty. It is selective rather than exhaustive, and it records known problems with datasets and results alongside the results themselves.
 
-## 目录
+**New here?** Read [Before you trust a number](#before-you-trust-a-number), then follow [Getting started](docs/getting-started.md). Running experiments? Use the [Evaluation guide](docs/evaluation.md).
 
-- [从哪里开始](#从哪里开始)
-- [核心观点](#核心观点)
-- [维度地图](#维度地图)
-- [数据集](#数据集)
-- [论文](#论文)
-  - [综述](#综述) · [几何与免训练](#几何与免训练) · [观测、遮挡与不确定性](#观测遮挡与不确定性) · [监督学习](#监督学习) · [无监督与自监督](#无监督与自监督) · [JEPA 与三维预训练](#jepa-与三维预训练) · [2D 与零样本](#2d-与零样本) · [2.5D 与跨模态](#25d-与跨模态) · [重建式三维场景变化](#重建式三维场景变化) · [4D 时序](#4d-时序)
-- [工具](#工具)
-- [相关清单](#相关清单)
-- [收录与贡献规则](#收录与贡献规则)
+## Contents
 
-## 从哪里开始
+- [One question, five kinds of input](#one-question-five-kinds-of-input)
+- [Before you trust a number](#before-you-trust-a-number)
+- [Datasets](#datasets)
+  - [Images](#images) · [Height and 2D–3D](#height-and-2d3d) · [Urban point clouds](#urban-point-clouds) · [Scenes and rooms](#scenes-and-rooms) · [Time series](#time-series)
+- [Papers](#papers)
+  - [Surveys](#surveys)
+  - [2D images](#2d-images)
+  - [2.5D height](#25d-height)
+  - [3D point clouds](#3d-point-clouds)
+  - [3D scenes and maps](#3d-scenes-and-maps)
+  - [4D time series](#4d-time-series)
+  - [Pretrained and predictive 3D representations](#pretrained-and-predictive-3d-representations)
+- [Tools](#tools)
+- [Related lists](#related-lists)
+- [Contributing](#contributing)
 
-| 你想要 | 去看 |
-|---|---|
-| 从零学起，知道每一阶段交什么 | [学习路径](docs/learning-path.md) |
-| 设计一个经得起审稿的实验 | [研究方法论](docs/methodology.md) |
-| 开始一个新实验 | [实验卡模板](templates/experiment-card.md) |
+## One question, five kinds of input
 
-## 核心观点
+| Input | What is compared | Why an unchanged place still looks different | Baseline to beat first |
+|---|---|---|---|
+| **2D** image pair | Colour, texture, semantics | Light, season, viewing angle, leaning buildings, misregistration | U-Net on the stacked pair |
+| **2.5D** height maps | One surface height per cell | Empty cells, interpolation, lost façades, vertical bias | Height difference with an uncertainty threshold |
+| **3D** point clouds | Surfaces in space | Point density, occlusion, registration error, matching to the wrong surface | Cloud-to-cloud distance and M3C2 |
+| **3D** reconstructed scenes | Rendered views, or the primitives themselves | Scale drift, pose error, non-unique reconstruction | Render and compare |
+| **4D** time series | Trajectories, onset, rate | Seasonal cycles, weather, correlated noise | Per-location trend or filter |
 
-1. **差异不等于变化。** 两期数据的差异里混着真实变化、采样密度、遮挡、配准残差和表示误差。一个方法应当说明它在排除哪一种。
-2. **“没看见”应当是一种输出。** 除了“变”和“未变”，还需要“证据不足”，并同时报告覆盖率。
-3. **表示能力高，不代表检测效果好。** 更细的分组能提高理论上限，也会改变最近邻匹配的候选，实际效果要单独测。
-4. **先赢过最简单的解释。** 地面分离、调高阈值、同格高差，这三件事能解释掉很多“新方法”的收益。
+## Before you trust a number
 
-## 维度地图
+Published problems worth knowing before you choose a benchmark or copy a table.
 
-| 维度 | 输入 | 擅长 | 典型误报来源 | 起步基线 |
-|---|---|---|---|---|
-| 2D | 双时相影像 | 地表覆盖、大范围 | 光照、季节、视角、屋顶偏移 | FC-Siam、BIT |
-| 2.5D | 双时相 DSM，或 DSM 加影像 | 建筑增高与拆除 | 空洞填零、立面丢失、插值 | 同格高差 dDSM |
-| 3D | 双时相点云 | 立面、悬挑、局部改造 | 密度、遮挡、配准、邻近表面误配 | C2C、M3C2 |
-| 3D 重建 | 多视角影像，经 3DGS 或前馈重建 | 低成本采集、物体级变化 | 尺度漂移、重建不唯一 | 渲染比较、最近邻 |
-| 4D | 多期或连续点云 | 过程、速率、起止时间 | 时间相关噪声、天气 | M3C2 时序、4D-OBC |
+| Problem | What was found | What to do |
+|---|---|---|
+| **Leaked split** | In a widely reused random split of WHU-CD, about 85% of the test set also appears in training ([Corley 2024](https://arxiv.org/abs/2402.06994)) | Use the original split, and say which one you used |
+| **Retracted results** | The SHREC 2021 street-scene paper was [retracted](https://doi.org/10.1016/j.cag.2024.104127) because its released code ran testing on the training set. The notice describes invalid results and does not say the data are affected | Do not cite its scores. SLPCCD is built from the same data, so check how labels and splits were derived |
+| **Weak baselines** | On the original WHU-CD split, averaged over 10 seeds, a plain U-Net reaches 81.9 F1, against 75.7 for ChangeFormer and 72.7 for BIT ([Corley 2024](https://arxiv.org/abs/2402.06994)) | Train a simple baseline under your own protocol, with several seeds |
+| **Collapse on new data, 2D** | One supervised network trained on LEVIR-CD scores 84.9 IoU there, 50.3 on WHU-CD and 1.5 on S2Looking ([Li 2025](https://arxiv.org/abs/2501.12931)) | Report at least one dataset the model never saw |
+| **Collapse on new data, street scenes** | A scene change detector falls from 77.6% in its own domain to 8.0% in an unseen environment ([Kim 2024](https://arxiv.org/abs/2409.06214)) | Same |
+| **Collapse on new data, 3D** | Networks trained on urban point clouds lose 16 to 65 points of overall accuracy on other scenes, while C2C and M3C2 stay steadier ([Wang 2026](https://doi.org/10.5194/isprs-annals-xi-2-2026-639-2026)) | Keep geometric baselines in every table |
+| **Simulation gap** | In one comparison, five networks reach 84–94 mIoU on simulated Urb3DCD-V1 and 61–79 on real HKCD. The label sets differ, so the drop is only indicative ([Wu 2026](https://openaccess.thecvf.com/content/CVPR2026/html/Wu_SRGCD_Stability-Driven_Region_Growth_Framework_for_3D_Change_Detection_CVPR_2026_paper.html)) | Do not rest a claim on simulated data alone |
 
-## 数据集
+## Datasets
 
-| 数据集 | 类型 | 内容 | 入口 | 使用提醒 |
-|---|---|---|---|---|
-| **MultiChange3D** (2026) | 真实，多传感器 | 10 个场景，每个 2–4 期；增、减、未变 | [论文](https://doi.org/10.5194/isprs-annals-xi-2-2026-639-2026) · [代码](https://github.com/3DOM-FBK/multichange3d) | 适合跨传感器泛化；Vineyard 场景没有真值 |
-| **3DBiCD** (2026) | 真实，建筑 | 香港子集含逐点变化、类别与实例号；CC BY 4.0 | [数据](https://doi.org/10.6084/m9.figshare.31745017) · [MSENet](https://github.com/zhanwenxiao/MSENet) | 两期 PLY 字段顺序不同，按名读取 |
-| **HKCD** (2024) | 真实，摄影测量 | 香港约 8.1 km²，近 1.28 亿点，二值标注 | [论文](https://doi.org/10.1109/tgrs.2024.3436854) · [代码](https://github.com/zhanwenxiao/PGN3DCD) | 与 3DBiCD 同城，**不能**互作跨城验证；先查地理重叠 |
-| **Urb3DCD** (2021) | 模拟机载 LiDAR | 多种密度与噪声配置，多类变化 | [论文](https://doi.org/10.3390/rs13132629) · [代码](https://github.com/IdeGelis/torch-points3d-SiamKPConvVariants) | 适合受控实验；已有工作报告的变化 mIoU 接近 90%，不宜单独支撑结论 |
-| **NYC-SCD** (2025) | 真实机载 LiDAR | 22.5 km²，三维语义变化 | [ME-CPT](https://arxiv.org/abs/2501.14004) | 使用前确认是否已公开下载 |
-| **LoDA** (2026) | 真实车载 LiDAR | Subiaco 城区，对象级标注 | [预印本](https://arxiv.org/abs/2608.05356) | 单城双期 |
-| **SHREC 2023** | 真实加合成街景 | 城市场景点云变化 | [论文](https://doi.org/10.1016/j.cag.2023.06.025) | 街景物体级 |
-| **SLPCCD** (2023) | 真实街景 | 由 SHREC 2021 数据发展而来 | [论文](https://doi.org/10.1109/tgrs.2023.3295386) · [代码](https://github.com/wangle53/3DCDNet) | 见下方撤稿提醒 |
-| **3DCD** (2023) | 影像到高差 | 双时相影像配高程变化真值 | [论文](https://doi.org/10.1016/j.isprsjprs.2022.12.009) · [代码](https://github.com/VMarsocci/3DCD) | 适合从 2D 过渡到 2.5D |
-| **BANDON** (2023) | 斜视航拍影像 | 屋顶、立面与偏移标注 | [论文](https://arxiv.org/abs/2301.10922) · [代码](https://github.com/fitzpchao/BANDON) | 不提供两期绝对高度 |
+"Watch for" lists what is easy to miss. Check each source for its current licence before use.
 
-> **撤稿提醒**　[SHREC 2021 街景点云变化检测论文](https://doi.org/10.1016/j.cag.2021.07.004)已被期刊撤回（[撤稿声明](https://doi.org/10.1016/j.cag.2024.104127)）。我们只核对了撤稿记录，没有读到具体原因。SLPCCD 由该数据发展而来，使用前请自行阅读声明，不建议把它作为唯一基准。
+### Images
 
-## 论文
+| Dataset | Content | Links | Watch for |
+|---|---|---|---|
+| **LEVIR-CD** (2020) | 637 building-change pairs, 1024 × 1024 | [paper](https://doi.org/10.3390/rs12101662) · [data](https://github.com/justchenhao/LEVIR) | LEVIR-CD+ is a different, larger release |
+| **WHU-CD** (2019) | Aerial building change, one city | [paper](https://doi.org/10.1109/tgrs.2018.2858817) | The leaked random split described above |
+| **S2Looking** (2021) | 5,000 off-nadir satellite pairs, 65,920 change instances | [paper](https://arxiv.org/abs/2107.09244) · [data](https://github.com/S2Looking/Dataset) | Large viewing angles and rural scenes |
+| **BANDON** (2023) | Off-nadir aerial pairs with roof, façade and offset labels | [paper](https://arxiv.org/abs/2301.10922) · [data](https://github.com/fitzpchao/BANDON) | Offsets are not absolute heights |
+| **SECOND** (2020) | 4,662 pairs, six land-cover classes | [paper](https://arxiv.org/abs/2010.05687) | Semantic change needs its own metrics |
+| **HRSCD** (2018) | Large-scale semantic change with land-cover maps | [paper](https://arxiv.org/abs/1810.08452) | Labels derive from existing land-cover maps |
+| **Hi-UCD** (2020) | 0.1 m aerial images of Estonia, three dates, nine classes | [paper](https://arxiv.org/abs/2011.03247) | Three dates, so avoid leaking a place across splits |
+| **FOTBCD** (2026) | About 28,000 pairs at 0.2 m across 28 French departments | [paper](https://arxiv.org/abs/2601.22596) | Test departments are geographically held out |
+| **xBD** (2019) | Pre- and post-disaster imagery, 850,736 building annotations | [paper](https://arxiv.org/abs/1911.09296) · [baseline](https://github.com/DIUx-xView/xView2_baseline) | Graded damage, not binary change |
 
-标记说明：**〔摘要〕** 收录时只读了摘要或作者仓库说明；**〔题录〕** 只核对了标题、作者与 DOI。没有标记的读过方法与结果。引用任何数字前请回到原文。
+### Height and 2D–3D
 
-### 综述
+| Dataset | Content | Links | Watch for |
+|---|---|---|---|
+| **3DCD** (2023) | Optical image pairs with elevation-change labels | [paper](https://doi.org/10.1016/j.isprsjprs.2022.12.009) · [code](https://github.com/VMarsocci/3DCD) | Height is a target, not a test-time input |
+| **DSM-to-image set** (2024) | Earlier DSM, later aerial image, three Dutch cities | [paper](https://doi.org/10.1016/j.inffus.2024.102358) · [code](https://github.com/qaz670756/MMCD) | The two dates use different modalities |
+| **SMARS** (2023) | Simulated 2D/3D pairs for segmentation and building change | [paper](https://doi.org/10.1016/j.isprsjprs.2023.09.013) | Simulated |
 
-- [Stilla & Xu 2023](https://doi.org/10.1016/j.isprsjprs.2023.01.010)，城市对象的点云变化检测。〔摘要〕
-- [Xiao et al. 2023](https://doi.org/10.1016/j.jag.2023.103258)，按建筑、街景、树木、工地四类对象梳理。〔摘要〕
-- [Kharroubi et al. 2022](https://doi.org/10.3390/geomatics2040025)，三维变化检测方法、数据集与指标。〔摘要〕
-- [Gomroki et al. 2026](https://doi.org/10.3390/rs18101606)，2D 与 3D 城市变化检测对照。〔摘要〕
+### Urban point clouds
 
-### 几何与免训练
+| Dataset | Sensor and content | Links | Watch for |
+|---|---|---|---|
+| **MultiChange3D** (2026) | Six sensor types, 10 scenes from rooms to a city, 2–4 dates each; added, removed, unchanged | [paper](https://doi.org/10.5194/isprs-annals-xi-2-2026-639-2026) · [data](https://github.com/3DOM-FBK/multichange3d) | Non-commercial data licence; the vineyard scene has no ground truth |
+| **3DBiCD** (2026) | Building change with class and instance labels | [data](https://doi.org/10.6084/m9.figshare.31745017) · [MSENet code](https://github.com/zhanwenxiao/MSENet) | Read PLY fields by name; their order can differ between dates |
+| **HKSCD, UtrechtCD** (2026) | Semantic change in photogrammetric (Hong Kong) and LiDAR (Utrecht) clouds | [paper](https://doi.org/10.1016/j.jag.2026.105246) | City and sensor change together, so a transfer gap has two causes |
+| **HKCD** (2024) | Photogrammetric Hong Kong, 8.1 km², about 128 million points, binary labels | [paper](https://doi.org/10.1109/tgrs.2024.3436854) · [code](https://github.com/zhanwenxiao/PGN3DCD) | Sometimes described elsewhere as LiDAR. Check overlap before pairing it with other Hong Kong sets |
+| **NYC-SCD** (2025) | Airborne LiDAR, 2014 and 2017, 22.5 km², semantic change | [paper](https://arxiv.org/abs/2501.14004) · [code](https://github.com/WHU-USI3DV/ME-CPT) | Confirm the download is available |
+| **LoDA** (2026) | Vehicle LiDAR of Subiaco, 2023 and 2025, object-level labels | [paper](https://arxiv.org/abs/2608.05356) | One district, two dates |
+| **SceneEdited** (2025) | 800+ driving scenes with 23,000+ synthesised edits, LiDAR and images | [paper](https://arxiv.org/abs/2511.15153) · [toolkit](https://github.com/ChadLin9596/ScenePoint-ETK) | Changes are synthetic |
+| **SHREC 2023** | Real and synthesised city scenes | [paper](https://doi.org/10.1016/j.cag.2023.06.025) | Object-level street change |
+| **SLPCCD** (2023) | Dutch street scenes, 2016 and 2020 | [paper](https://doi.org/10.1109/tgrs.2023.3295386) · [data](https://github.com/wangle53/3DCDNet) | Derived from the SHREC 2021 data; see above |
+| **Urb3DCD** (2021) | Simulated airborne LiDAR at several densities and noise levels | [paper](https://doi.org/10.3390/rs13132629) · [code](https://github.com/IdeGelis/torch-points3d-SiamKPConvVariants) | V1 and V2 have different classes; state which one |
 
-- **M3C2**，[Lague et al. 2013](https://doi.org/10.1016/j.isprsjprs.2013.04.009)。沿局部法向比较，并给出检测限。必读。〔题录〕
-- **M3C2-EP**，[Winiwarter et al. 2021](https://doi.org/10.1016/j.isprsjprs.2021.06.011)。用误差传播分离信号与噪声。〔题录〕
-- **最优传输**，[Fiorucci et al. 2023](https://doi.org/10.1109/IGARSS52108.2023.10283101)。非平衡最优传输处理两期支撑不一致。〔摘要〕
-- **隐式表示**，[Naylor et al. 2023](https://arxiv.org/abs/2307.15428)。逐场景拟合连续表面后比较，再用高斯混合分类。需要逐场景优化。〔摘要〕
-- **VGGT-CD**，[Zhang et al. 2026](https://arxiv.org/abs/2605.16859) · [代码](https://github.com/WZ-CS/VGGT-CD)。免训练的跨期配准加最近邻变化图。定量评估只覆盖配准，变化图为定性展示。
-- **ROI 相似度**，[Wang et al. 2026](https://doi.org/10.3390/electronics15204629)。用区域结构约束逐点扰动。〔摘要〕
+### Scenes and rooms
 
-### 观测、遮挡与不确定性
+| Dataset | Content | Links | Watch for |
+|---|---|---|---|
+| **3RScan** (2019) | 1,482 scans of 478 indoor spaces that change naturally | [paper](https://arxiv.org/abs/1908.06109) · [data](https://github.com/WaldJohannaU/3RScan) | Built for object re-localisation |
+| **Nothing Stands Still** (2025) | Repeated scans of buildings under construction | [paper](https://doi.org/10.1016/j.isprsjprs.2025.01.010) · [site](http://nothing-stands-still.com) | The task is registration under change |
+| **SceneDiff** (2025) | 350 before/after video pairs, 1,009 changed objects | [paper](https://arxiv.org/abs/2512.16908) · [code](https://github.com/yuqunw/scene_diff) | Camera paths differ between visits |
+| **PASLCD** (2024) | Multi-view scenes with lighting variation | [paper](https://arxiv.org/abs/2412.03911) · [code](https://github.com/chumsy0725/MV-3DCD) | Views are not aligned |
+| **VL-CMU-CD** (2018) | Street-view pairs | [paper](https://doi.org/10.1007/s10514-018-9734-5) | Similar viewpoints, so an easier geometric case |
+| **ChangeVPR** (2024) | Urban, suburban and rural street-view pairs | [paper](https://arxiv.org/abs/2409.06214) | Made for testing generalisation |
 
-> 做“伪变化”之前先读这一节。区分空闲、占据、未知三种状态至少从 2013 年就有人做了，不能当作新贡献。
+### Time series
 
-- **占据一致性**，[Hebel et al. 2013](https://doi.org/10.1016/j.isprsjprs.2013.09.005)。多视角机载激光的变化检测，用证据理论融合射线。〔摘要〕
-- **移动测量占据一致性**，[Xiao et al. 2013](https://doi.org/10.5194/isprsannals-ii-5-w2-331-2013)。空、占、未知三态与加权 Dempster–Shafer。〔摘要〕
-- **体素射线元数据**，[Gehrung et al. 2018](https://doi.org/10.5194/isprs-annals-IV-2-97-2018)。大范围城市点云的可扩展占据结构。〔摘要〕
-- **确定度指数**，[van Arnhem 2025，硕士论文](https://repository.tudelft.nl/record/uuid:b1526eae-f17d-497c-a741-f4528479b03b)。把模型概率与两期遮挡可见性合成置信度。与“允许拒判”最接近。〔摘要〕
-- **城市尺度检测限**，[Albaqami et al. 2025](https://arxiv.org/abs/2510.21112)。由配准协方差与粗糙度推出局部检测限；没有单独的遮挡模型。
-- **LoDA**，[Wang et al. 2026](https://arxiv.org/abs/2608.05356)。检测限感知的对象级流程与基准。〔摘要〕
+| Dataset | Content | Links | Watch for |
+|---|---|---|---|
+| **Kijkduin** (2022) | Hourly laser scans of 1 km of coast for about six months, over 4,000 epochs | [paper](https://doi.org/10.1038/s41597-022-01291-9) | Neighbouring epochs are strongly correlated |
+| **Hessigheim 3D** (2021) | High-resolution clouds and meshes from several dates | [paper](https://doi.org/10.1016/j.ophoto.2021.100001) | Labelled for semantic segmentation, not change |
+| **SpaceNet 7 / MUDS** (2021) | Monthly satellite mosaics, 24 dates, over 11 million building labels with persistent IDs | [paper](https://arxiv.org/abs/2102.04420) | Labels are finer than the 4 m pixels |
+| **DynamicEarthNet** (2022) | Daily multispectral images of 75 areas, monthly land-cover labels | [paper](https://arxiv.org/abs/2203.12560) · [code](https://github.com/aysim/dynnet) | Labels are monthly, images are daily |
 
-### 监督学习
+## Papers
 
-- **Siamese KPConv**，[de Gélis et al. 2023](https://doi.org/10.1016/j.isprsjprs.2023.02.001)。直接在原始点云上做多类变化分割。〔题录〕
-- **Change needs change information**，[de Gélis et al. 2023](https://arxiv.org/abs/2304.12639) · [代码](https://github.com/IdeGelis/torch-points3d-SiamKPConvVariants)。加入手工变化特征，变化类 mIoU 提升 4.70 个百分点，说明几何先验仍有价值。〔摘要〕
-- **3DCDNet**，[Wang et al. 2023](https://doi.org/10.1109/tgrs.2023.3295386) · [代码](https://github.com/wangle53/3DCDNet)。〔题录〕
-- **PGN3DCD**，[Zhan et al. 2024](https://doi.org/10.1109/tgrs.2024.3436854) · [代码](https://github.com/zhanwenxiao/PGN3DCD)。〔摘要〕
-- **ME-CPT**，[Zhang et al. 2025](https://arxiv.org/abs/2501.14004)。跨时相点 Transformer 与多任务训练。〔摘要〕
-- **语义几何融合**，[Kharroubi et al. 2025](https://doi.org/10.3390/rs17071311)。对象级特征加随机森林。〔摘要〕
-- **MSENet**，[Zhan & Chen 2026](https://doi.org/10.1016/j.isprsjprs.2026.03.016) · [代码](https://github.com/zhanwenxiao/MSENet)。端到端建筑实例变化检测。〔摘要〕
-- **SRGCD**，[Wu et al., CVPR 2026](https://openaccess.thecvf.com/content/CVPR2026/html/Wu_SRGCD_Stability-Driven_Region_Growth_Framework_for_3D_Change_Detection_CVPR_2026_paper.html) · [仓库](https://github.com/pengmoubuaixuexi/SRGCD)。从可靠的未变种子向外生长。名称里也有“稳定性”，写作时要讲清区别。截至 2026 年 10 月代码未公开。〔摘要〕
+Notes summarise abstracts unless marked **◆**, which means the methods and results were also checked. Preprints are labelled. Quote numbers from the paper, not from this page.
 
-### 无监督与自监督
+### Surveys
 
-- **深度聚类 + 对比学习**，[de Gélis et al. 2023](https://doi.org/10.1016/j.ophoto.2023.100044)。把变化向量分析搬到点云。〔摘要〕
-- **DC3DCD**，[de Gélis et al. 2023](https://doi.org/10.1016/j.isprsjprs.2023.10.022)。无监督多类变化，最后由人给簇命名。〔摘要〕
-- **MUCD**，[Wu et al., AAAI 2025](https://doi.org/10.1609/aaai.v39i8.32918)。掩码一致性的无监督点云变化检测，JEPA 路线必须比较的对象。〔题录〕
-- **GMM + EMD**，[Santos et al. 2024](https://doi.org/10.2514/6.2024-1960) · [代码](https://github.com/nasa/isaac/tree/master/anomaly/gmm-change-detection)。空间站场景的轻量无监督方法。〔摘要〕
+- [Qin 2016](https://doi.org/10.1016/j.isprsjprs.2016.09.013) — 3D change detection from imagery, LiDAR and city models. A thorough map of the classical methods.
+- [Stilla 2023](https://doi.org/10.1016/j.isprsjprs.2023.01.010) — Urban objects in point clouds, including uncertainty and reliability.
+- [Xiao 2023](https://doi.org/10.1016/j.jag.2023.103258) — Buildings, street scenes, trees and construction sites, with public data.
+- [Kharroubi 2022](https://doi.org/10.3390/geomatics2040025) — Point cloud methods, datasets and metrics.
+- [Cheng 2023](https://arxiv.org/abs/2305.05813) — A decade of deep learning on remote sensing images. *Preprint.*
+- [Gomroki 2026](https://doi.org/10.3390/rs18101606) — 2D and 3D urban methods side by side.
 
-### JEPA 与三维预训练
+### 2D images
 
-- **I-JEPA**，[Assran et al. 2023](https://arxiv.org/abs/2301.08243)。由上下文块预测目标块的表征。〔摘要〕
-- **Point-JEPA**，[Saito et al. 2024](https://arxiv.org/abs/2404.16432) · [代码](https://github.com/Ayumu-J-S/Point-JEPA)；**3D-JEPA**，[Hu et al. 2024](https://arxiv.org/abs/2409.15803)。〔摘要〕
-- **AD-L-JEPA**，[Zhu et al. 2025](https://arxiv.org/abs/2501.04969) · [代码](https://github.com/HaoranZhuExplorer/adljepa)。预测鸟瞰图表征的车载 LiDAR 预训练。〔摘要〕
-- **J3PA**，[Nässlander et al. 2026](https://arxiv.org/abs/2611.35165)。专门处理点云 JEPA 的**位置信息泄漏**，动手前必读。〔摘要〕
-- **SR-JEPA**，[Zhou et al. 2026](https://arxiv.org/abs/2608.05774)。直接查询预测通路：整个物体缺失时能推断出什么。〔摘要〕
-- **ChangeJEPA**，[Wijenayake et al. 2026](https://arxiv.org/abs/2611.05570)。先预测后时相表征再比较。训练用到变化标签，只做了 2D 影像。
-- **Sonata**，[Wu et al. 2025](https://arxiv.org/abs/2503.16429) · [代码](https://github.com/facebookresearch/sonata)；**Concerto**，[Zhang et al. 2025](https://arxiv.org/abs/2510.23607) · [代码](https://github.com/Pointcept/Concerto)。可作冻结编码器。Sonata 讨论的“几何捷径”与变化检测直接相关。〔摘要〕
+**Baselines and reality checks**
 
-### 2D 与零样本
+- **A Change Detection Reality Check** — A plain U-Net is still a top performer on LEVIR-CD and WHU-CD. ◆ [Corley 2024](https://arxiv.org/abs/2402.06994) · ICLR workshop · [code](https://github.com/isaaccorley/a-change-detection-reality-check)
+- **EO change detection benchmark** — Ten architectures on ten datasets under one protocol, with compute cost. [Tomanič 2026](https://arxiv.org/abs/2608.28247) · *preprint*
+- **FC-Siam** — Fully convolutional Siamese networks, the origin of most later designs. [Daudt 2018](https://arxiv.org/abs/1810.08462) · ICIP · [code](https://github.com/rcdaudt/fully_convolutional_change_detection)
 
-- **FC-Siam**，[Daudt et al. 2018](https://arxiv.org/abs/1810.08462)；**STANet / LEVIR-CD**，[Chen & Shi 2020](https://doi.org/10.3390/rs12101662)；**BIT**，[Chen et al. 2021](https://arxiv.org/abs/2103.00208)；**ChangeFormer**，[Bandara & Patel 2022](https://arxiv.org/abs/2201.01293)。经典起点。〔题录〕
-- **AnyChange**，[Zheng et al., NeurIPS 2024](https://arxiv.org/abs/2402.01188) · [代码](https://github.com/Z-Zheng/pytorch-change-models)。在 SAM 隐空间做双时相匹配，免训练。〔摘要〕
-- **SpotDiff**，[Upadhyaya et al. 2026](https://arxiv.org/abs/2611.17172)。组合 DINOv3、AnyUp 与 SAM 3 的免训练流程。〔摘要〕
-- **DiffRegCD**，[Madani et al. 2025](https://arxiv.org/abs/2511.07935)。配准与变化检测合一。〔摘要〕
+**Supervised architectures**
 
-### 2.5D 与跨模态
+- **STANet** — Spatial-temporal attention; introduces LEVIR-CD. [Chen 2020](https://doi.org/10.3390/rs12101662) · Remote Sensing · [code](https://github.com/justchenhao/STANet)
+- **BIT** — Models the pair as a small set of semantic tokens. [Chen 2021](https://arxiv.org/abs/2103.00208) · TGRS · [code](https://github.com/justchenhao/BIT_CD)
+- **ChangeFormer** — Siamese transformer encoder with a light decoder. [Bandara 2022](https://arxiv.org/abs/2201.01293) · IGARSS · [code](https://github.com/wgcban/ChangeFormer)
+- **Changer** — Exchanges features between dates, including an exchange with no parameters. [Fang 2022](https://arxiv.org/abs/2209.08290) · TGRS · [code](https://github.com/likyoo/open-cd)
+- **ChangeMamba** — State-space models for binary change, semantic change and damage. [Chen 2024](https://arxiv.org/abs/2404.03425) · TGRS · [code](https://github.com/ChenHongruixuan/ChangeMamba)
 
-- **MTBIT / 3DCD**，[Marsocci et al. 2023](https://doi.org/10.1016/j.isprsjprs.2022.12.009) · [代码](https://github.com/VMarsocci/3DCD)。由双时相影像推断高程变化。〔摘要〕
-- **DPG-CD**，[Zhang et al. 2026](https://arxiv.org/abs/2605.07151)。前时相 DSM 加后时相影像，联合二维语义与三维高差。〔摘要〕
-- **机载 LiDAR 降维**，[Yadav et al. 2022](https://arxiv.org/abs/2204.12535)。压缩点云后检测建筑新建、拆除、增高、降低。〔摘要〕
-- **SynRS3D**，[Song et al., NeurIPS 2024](https://arxiv.org/abs/2406.18151) · [代码](https://github.com/JTRNEO/SynRS3D)。单目遥感高度估计的合成数据。〔摘要〕
+**Fewer or no change labels**
 
-### 重建式三维场景变化
+- **ChangeStar** — Learns change from unpaired single-date labels. [Zheng 2021](https://arxiv.org/abs/2108.07002) · ICCV · [code](https://github.com/Z-Zheng/ChangeStar)
+- **Changen2** — Generates labelled change sequences for pretraining. [Zheng 2024](https://arxiv.org/abs/2406.17998) · *preprint*
+- **AnyChange** — Matches the two dates inside SAM's latent space, with no training. [Zheng 2024](https://arxiv.org/abs/2402.01188) · NeurIPS · [code](https://github.com/Z-Zheng/pytorch-change-models)
+- **DynamicEarth** — Defines open-vocabulary change detection and builds two training-free pipelines from existing models. ◆ [Li 2025](https://arxiv.org/abs/2501.12931) · *preprint* · [code](https://github.com/likyoo/DynamicEarth)
+- **AdaptOVCD** — Training-free fusion at data, feature and decision level. [Dou 2026](https://arxiv.org/abs/2602.06529) · *preprint*
+- **SpotDiff** — Combines DINOv3, feature upsampling and SAM 3 without training. [Upadhyaya 2026](https://arxiv.org/abs/2611.17172) · *preprint*
+- **LIND** — Turns a few annotated pairs into a linear building classifier on frozen features. ◆ [Lu 2026](https://arxiv.org/abs/2611.22964) · *preprint*
 
-- **3DGS-CD**，[Lu et al. 2024](https://arxiv.org/abs/2411.03706)。多视角影像的物体重排检测。〔摘要〕
-- **GS-DIFF**，[Galappaththige et al. 2026](https://arxiv.org/abs/2605.07203)。直接比较高斯基元，并建模未变区域的重建漂移。与“没变也会不同”是同一问题的另一种形式。〔摘要〕
-- **O-SCD**，[Galappaththige et al., CVPR 2026](https://arxiv.org/abs/2511.12370)；[O-SCD++](https://arxiv.org/abs/2610.24462)。在线、无标签的场景变化检测。〔摘要〕
-- **PlenoCI**，[Lai et al. 2026](https://arxiv.org/abs/2609.28930)。针对独立重建之间的误报。〔摘要〕
-- **VGGT-Δ**，[Masquil et al. 2026](https://arxiv.org/abs/2612.12912)。冻结几何基础模型加轻量适配器，两张无位姿图像即可。〔摘要〕
+**Viewpoint and misalignment**
 
-### 4D 时序
+- **MTGCD-Net** — Uses roof-to-footprint offsets to handle leaning buildings; introduces BANDON. [Pang 2023](https://arxiv.org/abs/2301.10922) · SCIS · [code](https://github.com/fitzpchao/BANDON)
+- **DiffRegCD** — Registration and change detection in one model. [Madani 2025](https://arxiv.org/abs/2511.07935) · WACV 2026
+- **GeSCF** — Zero-shot scene change detection with a benchmark for generalisation. [Kim 2024](https://arxiv.org/abs/2409.06214) · CVPR 2025
+- **Robust SCD** — Frozen foundation features with full-image cross-attention. [Lin 2024](https://arxiv.org/abs/2409.16850) · [code](https://github.com/ChadLin9596/Robust-Scene-Change-Detection)
+- **GeoSCD** — Geometric priors for overlap, correspondence and explicit occlusion, with no training. [Liu 2025](https://arxiv.org/abs/2509.11292) · *preprint* · [code](https://github.com/ZilingLiu/GeoSCD)
 
-- **4D objects-by-change**，[Anders et al. 2020](https://doi.org/10.1016/j.isprsjprs.2019.11.025)；[自动化版本 2021](https://doi.org/10.1016/j.isprsjprs.2021.01.015)。从激光时序中分割地表活动。〔题录〕
-- **Cross4D-JEPA**，[Nguyen et al. 2026](https://arxiv.org/abs/2607.00514)。由二维基础模型蒸馏 4D 点云表征。〔摘要〕
+**Prediction and language**
 
-## 工具
+- **ChangeJEPA** — Predicts the later representation, then compares. Training also uses change labels. ◆ [Wijenayake 2026](https://arxiv.org/abs/2611.05570) · *preprint*
+- **TEOChat** — Vision-language assistant for temporal Earth observation. [Irvin 2024](https://arxiv.org/abs/2410.06234) · ICLR 2025 · [code](https://github.com/ermongroup/TEOChat)
 
-- [CloudCompare](https://github.com/CloudCompare/CloudCompare)：先用眼睛看误差，再写代码。
-- [py4dgeo](https://github.com/3dgeo-heidelberg/py4dgeo)：M3C2、M3C2-EP、4D-OBC、ICP 的 Python 接口。
-- [Open3D](https://github.com/isl-org/Open3D)、[PDAL](https://github.com/PDAL/PDAL)：点云处理与批量流程。
-- [CSF](https://github.com/jianboqi/CSF)：布料模拟地面滤波，“地面对照”实验会用到。
-- [Pointcept](https://github.com/Pointcept/Pointcept)：三维骨干网络与预训练。
-- [Open-CD](https://github.com/likyoo/open-cd)：二维变化检测工具箱。
+### 2.5D height
 
-## 相关清单
+- **First airborne-laser building change** — Compares surface models from two dates. [Murakami 1999](https://doi.org/10.1016/s0924-2716%2899%2900006-4) · ISPRS J.
+- **DEM uncertainty** — Decides which elevation differences exceed survey error. Written for rivers, useful everywhere. [Wheaton 2009](https://doi.org/10.1002/esp.1886) · ESPL
+- **Stereo DSM fusion** — Joins height change with image similarity in satellite stereo. [Tian 2014](https://doi.org/10.1109/tgrs.2013.2240692) · TGRS
+- **LiDAR against photogrammetry** — Detects change when each date comes from a different sensor. [Zhang 2019](https://doi.org/10.5194/isprs-annals-iv-2-w5-453-2019) · ISPRS Annals
+- **MTBIT** — Predicts elevation change from two optical images; introduces 3DCD. [Marsocci 2023](https://doi.org/10.1016/j.isprsjprs.2022.12.009) · ISPRS J. · [code](https://github.com/VMarsocci/3DCD)
+- **Multitask DSM-to-image** — Keeps height change and semantic change consistent. [Liu 2024](https://doi.org/10.1016/j.inffus.2024.102358) · Information Fusion · [code](https://github.com/qaz670756/MMCD)
+- **HPMoE** — Fuses optical images and DSMs through height prompts and a mixture of experts. [Liu 2026](https://doi.org/10.1016/j.isprsjprs.2026.09.037) · ISPRS J.
+- **DPG-CD** — Bridges earlier DSM and later image with an estimated depth prior. [Zhang 2026](https://arxiv.org/abs/2605.07151) · *preprint*
 
-- [awesome-remote-sensing-change-detection](https://github.com/wenhwu/awesome-remote-sensing-change-detection)：遥感影像变化检测，更新频繁。
-- [Awesome-Scene-Change-Detection](https://github.com/DoongLi/Awesome-Scene-Change-Detection)：机器人视角的场景变化检测。
+### 3D point clouds
 
-## 收录与贡献规则
+**Distances and their uncertainty**
 
-欢迎提 Issue 或 PR。一条记录请包含：可打开的 DOI 或 arXiv 链接、一句话说明**它解决了哪种差异来源**、代码链接（若有）、阅读深度标记。
+- **M3C2** — Measures change along the local normal, with a confidence interval. Start here. [Lague 2013](https://doi.org/10.1016/j.isprsjprs.2013.04.009) · ISPRS J.
+- **M3C2-EP** — Propagates sensor and alignment error to every point. [Winiwarter 2021](https://doi.org/10.1016/j.isprsjprs.2021.06.011) · ISPRS J.
+- **Multi-directional change** — Finds the direction of movement instead of assuming the normal. [Williams 2021](https://doi.org/10.1016/j.isprsjprs.2020.12.002) · ISPRS J.
+- **Correspondence-driven M3C2** — Matches planar patches to lower uncertainty on rough surfaces. [Zahs 2022](https://doi.org/10.1016/j.isprsjprs.2021.11.018) · ISPRS J.
+- **City-scale LiDAR change** — Object-level decisions gated by a local detection limit. No separate occlusion model. ◆ [Albaqami 2025](https://arxiv.org/abs/2510.21112) · *preprint*
+- **LoDA** — Detection-limit-aware pipeline and benchmark. [Wang 2026](https://arxiv.org/abs/2608.05356) · *preprint*
 
-- 预印本写明年份，正式发表后更新链接。
-- 收录前查一次撤稿状态。
-- 不收录只有新闻稿、没有论文或代码的工作。
-- 负结果与复现失败同样欢迎，请附 [实验卡](templates/experiment-card.md)。
+**Occlusion and missing data**
 
-*文献核对日期：2026-12-22。*
+Separating "changed" from "not observed" has a long history in laser scanning. Read these before proposing it as new.
+
+- **Conflicting evidence along the laser ray** — Dempster–Shafer comparison of airborne scans. [Hebel 2013](https://doi.org/10.1016/j.isprsjprs.2013.09.005) · ISPRS J.
+- **Empty, occupied, unknown** — Occupancy consistency for mobile mapping. [Xiao 2013](https://doi.org/10.5194/isprsannals-ii-5-w2-331-2013) · ISPRS Annals; extended in [Xiao 2015](https://doi.org/10.1016/j.isprsjprs.2015.04.011) · ISPRS J.
+- **Changed, unchanged, unknown** — Labels buildings "unknown" when either date lacks data. [Xu 2015](https://doi.org/10.3390/rs71215867) · Remote Sensing
+- **Voxel structure for large cities** — Scalable storage of free and occupied space. [Gehrung 2018](https://doi.org/10.5194/isprs-annals-iv-2-97-2018) · ISPRS Annals
+- **Points plus voxels** — Handles incomplete observations at lower cost. [Gehrung 2020](https://doi.org/10.5194/isprs-annals-v-2-2020-703-2020) · ISPRS Annals
+- **Certainty index** — Combines model probability with visibility at both dates. [van Arnhem 2025](https://repository.tudelft.nl/record/uuid:b1526eae-f17d-497c-a741-f4528479b03b) · MSc thesis
+
+**Supervised networks**
+
+- **Six methods compared** — DSM difference, C2C, M3C2, random forest and two networks; introduces Urb3DCD. [de Gélis 2021](https://doi.org/10.3390/rs13132629) · Remote Sensing
+- **Siamese KPConv** — Multi-class change directly on raw points. [de Gélis 2023](https://doi.org/10.1016/j.isprsjprs.2023.02.001) · ISPRS J.
+- **Change needs change information** — Hand-crafted features, above all one that measures change, add 4.70 points of change-class mIoU. [de Gélis 2023](https://arxiv.org/abs/2304.12639) · *preprint* · [code](https://github.com/IdeGelis/torch-points3d-SiamKPConvVariants)
+- **3DCDNet** — Point-based street-level network; introduces SLPCCD. [Wang 2023](https://doi.org/10.1109/tgrs.2023.3295386) · TGRS · [code](https://github.com/wangle53/3DCDNet)
+- **PGN3DCD** — Prior knowledge for rare changes; introduces HKCD. [Zhan 2024](https://doi.org/10.1109/tgrs.2024.3436854) · TGRS · [code](https://github.com/zhanwenxiao/PGN3DCD)
+- **ME-CPT** — Cross-temporal point transformer with a segmentation task. [Zhang 2025](https://arxiv.org/abs/2501.14004) · *preprint* · [code](https://github.com/WHU-USI3DV/ME-CPT)
+- **Semantic and geometric fusion** — Object-level features with a random forest. [Kharroubi 2025](https://doi.org/10.3390/rs17071311) · Remote Sensing
+- **MSENet** — Change at the level of building instances. [Zhan 2026](https://doi.org/10.1016/j.isprsjprs.2026.03.016) · ISPRS J. · [code](https://github.com/zhanwenxiao/MSENet)
+- **MISNet** — Multi-task semantic change; introduces HKSCD and UtrechtCD. [Zhan 2026](https://doi.org/10.1016/j.jag.2026.105246) · JAG
+- **SRGCD** — Grows unchanged regions outward from reliable seeds. Code not yet released as of October 2026. ◆ [Wu 2026](https://openaccess.thecvf.com/content/CVPR2026/html/Wu_SRGCD_Stability-Driven_Region_Growth_Framework_for_3D_Change_Detection_CVPR_2026_paper.html) · CVPR · [repo](https://github.com/pengmoubuaixuexi/SRGCD)
+
+**Without change labels**
+
+- **Optimal transport** — Unbalanced transport between clouds with different coverage. [Fiorucci 2023](https://doi.org/10.1109/IGARSS52108.2023.10283101) · IGARSS
+- **Implicit surfaces** — Fits a continuous surface per date, then compares. [Naylor 2023](https://arxiv.org/abs/2307.15428) · *preprint*
+- **Deep clustering with contrastive learning** — Brings change vector analysis to point clouds. [de Gélis 2023](https://doi.org/10.1016/j.ophoto.2023.100044) · ISPRS Open J.
+- **DC3DCD** — Unsupervised clusters that a person then names. [de Gélis 2023](https://doi.org/10.1016/j.isprsjprs.2023.10.022) · ISPRS J.
+- **MUCD** — Trains a segmenter by asking unchanged regions to stay consistent. Trained on SLPCCD, it transfers to Urb3DCD better than the same segmenter trained with labels. ◆ [Wu 2025](https://doi.org/10.1609/aaai.v39i8.32918) · AAAI
+- **ROI similarity** — Compares local structure rather than single points. [Wang 2026](https://doi.org/10.3390/electronics15204629) · Electronics
+
+### 3D scenes and maps
+
+**From images, through reconstruction**
+
+- **City-scale change from SfM** — Non-rigid registration before comparing two reconstructions. [Yew 2021](https://arxiv.org/abs/2103.14314) · ICRA
+- **3DGS-CD** — Finds moved, added and removed objects with Gaussian splatting. [Lu 2024](https://arxiv.org/abs/2411.03706) · RA-L
+- **MV-3DCD** — Learns a change channel inside a Gaussian scene, without labels. [Galappaththige 2024](https://arxiv.org/abs/2412.03911) · CVPR 2025 · [code](https://github.com/chumsy0725/MV-3DCD)
+- **O-SCD** — Online, label-free and pose-agnostic. [Galappaththige 2025](https://arxiv.org/abs/2511.12370) · CVPR 2026; successor [O-SCD++](https://arxiv.org/abs/2610.24462) · *preprint*
+- **GS-DIFF** — Compares Gaussians directly and models how two reconstructions of an unchanged scene drift apart. ◆ [Galappaththige 2026](https://arxiv.org/abs/2605.07203) · *preprint*
+- **SCaR-3D** — Signed-distance differencing with multi-view voting. [Zhou 2025](https://arxiv.org/abs/2512.22830) · 3DV 2026
+- **PlenoCI** — A feature that stays stable between independent reconstructions. [Lai 2026](https://arxiv.org/abs/2609.28930) · *preprint*
+- **SceneDiff** — Aligns two videos and compares regions only where both can see. No training. ◆ [Wu 2025](https://arxiv.org/abs/2512.16908) · ECCV 2026 · [code](https://github.com/yuqunw/scene_diff)
+- **VGGT-CD** — Training-free registration between dates. The numbers cover registration; change maps are shown only as examples. ◆ [Zhang 2026](https://arxiv.org/abs/2605.16859) · *preprint* · [code](https://github.com/WZ-CS/VGGT-CD)
+- **VGGT-Δ** — Light adapters on a frozen geometry model, trained on synthetic pairs. [Masquil 2026](https://arxiv.org/abs/2612.12912) · *preprint*
+
+**From scans, for robots and maps**
+
+- **Objects Can Move** — Discovers objects because they moved rigidly. [Adam 2022](https://arxiv.org/abs/2208.09870) · ECCV · [code](https://github.com/katadam/ObjectsCanMove)
+- **POCD** — Probabilistic object state for semi-static scenes. [Qian 2022](https://arxiv.org/abs/2205.01202) · RSS
+- **Panoptic Multi-TSDFs** — Object-level volumes that stay consistent over time. [Schmid 2021](https://arxiv.org/abs/2109.10165) · ICRA 2022 · [code](https://github.com/ethz-asl/panoptic_mapping)
+- **LT-mapper** — Lifelong LiDAR maps from repeated sessions. [Kim 2021](https://arxiv.org/abs/2107.07712) · *preprint* · [code](https://github.com/gisbi-kim/lt-mapper)
+- **RangeNetCD** — Unsupervised LiDAR change against a map, at robot speed. [Krawciw 2023](https://arxiv.org/abs/2309.10924) · CRV 2024
+- **GMM and earth mover's distance** — Light unsupervised change detection for space habitats. [Santos 2024](https://doi.org/10.2514/6.2024-1960) · AIAA · [code](https://github.com/nasa/isaac/tree/master/anomaly/gmm-change-detection)
+- **Chamelion** — Online change for construction sites, trained on synthesised edits. [Jang 2026](https://arxiv.org/abs/2602.08189) · RA-L
+
+### 4D time series
+
+**Terrain and structures**
+
+- **4D filtering** — Uses redundancy in space and time to reveal very small movement. [Kromer 2015](https://doi.org/10.3390/rs71013029) · Remote Sensing
+- **4D objects-by-change** — Segments a process in space and time rather than comparing pairs. [Anders 2020](https://doi.org/10.1016/j.isprsjprs.2019.11.025) · ISPRS J.; automated in [Anders 2021](https://doi.org/10.1016/j.isprsjprs.2021.01.015) · ISPRS J.
+- **Full temporal information** — Recovers slow change that pairwise comparison misses. [Anders 2022](https://doi.org/10.1109/lgrs.2022.3148920) · GRSL
+- **Kalman filtering** — Tracks change and its uncertainty at every location. [Winiwarter 2023](https://doi.org/10.5194/esurf-11-593-2023) · ESurf
+
+**Satellite records**
+
+- **BFAST** — Splits a series into trend, season and breaks. [Verbesselt 2010](https://doi.org/10.1016/j.rse.2009.08.014) · RSE · [code](https://github.com/bfast2/bfast)
+- **LandTrendr** — Fits yearly trajectories of disturbance and recovery. [Kennedy 2010](https://doi.org/10.1016/j.rse.2010.07.008) · RSE · [code](https://github.com/eMapR/LT-GEE)
+- **CCDC** — Continuous change and land cover from every clear Landsat view. [Zhu 2014](https://doi.org/10.1016/j.rse.2014.01.011) · RSE · [code](https://github.com/GERSL/CCDC)
+- **Continuous urban change** — Consistent change between consecutive dates. [Hafner 2024](https://arxiv.org/abs/2406.17458) · TGRS · [code](https://github.com/sebastianhafner/ContUrbanCD)
+- **TiMo** — Foundation model for satellite image time series. [Qin 2025](https://arxiv.org/abs/2505.08723) · *preprint*
+
+**Evolving scenes**
+
+- **ChronoGS** — Separates what persists from what changes across periods. [Wang 2025](https://arxiv.org/abs/2511.18794) · CVPR 2026
+- **ReScene4D** — Keeps object identity across sparse indoor revisits. [Steiner 2026](https://arxiv.org/abs/2601.11508) · CVPR 2026
+
+### Pretrained and predictive 3D representations
+
+Not change detectors, but candidate feature extractors and pretraining objectives.
+
+- **Sonata** — Point features that work under linear probing; analyses the shortcut where features collapse to simple geometry. [Wu 2025](https://arxiv.org/abs/2503.16429) · CVPR · [code](https://github.com/facebookresearch/sonata)
+- **Concerto** — Joint 2D–3D self-supervision. [Zhang 2025](https://arxiv.org/abs/2510.23607) · NeurIPS · [code](https://github.com/Pointcept/Concerto)
+- **I-JEPA** — Predicts the representation of hidden image regions. [Assran 2023](https://arxiv.org/abs/2301.08243) · CVPR
+- **Point-JEPA** — [Saito 2024](https://arxiv.org/abs/2404.16432) · [code](https://github.com/Ayumu-J-S/Point-JEPA); **3D-JEPA** — [Hu 2024](https://arxiv.org/abs/2409.15803). The same idea for point clouds. *Preprints.*
+- **AD-L-JEPA** — Predicts bird's-eye-view features from driving LiDAR. [Zhu 2025](https://arxiv.org/abs/2501.04969) · AAAI 2026 · [code](https://github.com/HaoranZhuExplorer/adljepa)
+- **J3PA** — Removes the position leak that lets a predictor cheat on point clouds. [Nässlander 2026](https://arxiv.org/abs/2611.35165) · *preprint*
+- **SR-JEPA** — Asks what a predictor infers when a whole object is missing. [Zhou 2026](https://arxiv.org/abs/2608.05774) · *preprint*
+
+## Tools
+
+- [CloudCompare](https://github.com/CloudCompare/CloudCompare) — View clouds, compute C2C and M3C2, inspect errors by eye.
+- [py4dgeo](https://github.com/3dgeo-heidelberg/py4dgeo) — M3C2, M3C2-EP, 4D objects-by-change and registration in Python.
+- [Open3D](https://github.com/isl-org/Open3D) and [PDAL](https://github.com/PDAL/PDAL) — Point cloud processing and pipelines.
+- [CSF](https://github.com/jianboqi/CSF) — Ground filtering without labels.
+- [Open-CD](https://github.com/likyoo/open-cd) — Toolbox of 2D change detectors.
+- [TorchGeo](https://github.com/torchgeo/torchgeo) — Geospatial datasets, samplers and models for PyTorch.
+- [Pointcept](https://github.com/Pointcept/Pointcept) — 3D backbones and pretraining.
+
+## Related lists
+
+- [awesome-remote-sensing-change-detection](https://github.com/wenhwu/awesome-remote-sensing-change-detection) — Broad and frequently updated; go there for 2D coverage.
+- [Awesome-Scene-Change-Detection](https://github.com/DoongLi/Awesome-Scene-Change-Detection) — Scene change detection for robotics.
+
+## Contributing
+
+Open an issue or pull request. For each paper, please include:
+
+1. A DOI or arXiv link, the venue, and code if it exists.
+2. One sentence saying what the work does. For a method, name the source of false change it addresses.
+3. A quick check that the paper has not been retracted or superseded.
+
+Corrections are as welcome as additions, especially leaked splits, broken downloads and failed reproductions. Please link the evidence.
+
+*DOIs and retraction records last checked in December 2026.*
